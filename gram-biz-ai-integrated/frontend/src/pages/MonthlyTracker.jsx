@@ -1,74 +1,30 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import "./MonthlyTracker.css"
 import { getMonthlyPlan, toBackendCategory } from "../services/api"
 import Chatbot from "../components/Chatbot"
+import { readStorage, writeStorage } from "../utils/storage"
 
 function MonthlyTracker({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
 
-  const [month1, setMonth1] = useState({
-    sales: "",
-    expenses: "",
-    customers: "",
-    averageOrder: "",
-  })
+  const [month1, setMonth1] = useState(() =>
+    readStorage("gramBizMonth1", {
+      sales: "",
+      expenses: "",
+      customers: "",
+      averageOrder: "",
+    })
+  )
 
-  const [saved, setSaved] = useState(false)
-  const [feasibilityContext, setFeasibilityContext] = useState(null)
+  const [saved, setSaved] = useState(() => Boolean(readStorage("gramBizMonth1")))
+  const [feasibilityContext] = useState(
+    () => readStorage("gramBizAssessmentResult")?.feasibility || null
+  )
 
   // Real 12-month guidance plan from POST /monthly-plan/
-  const [aiPlan, setAiPlan] = useState(null)
+  const [aiPlan, setAiPlan] = useState(() => readStorage("gramBizMonthlyPlan"))
   const [loadingPlan, setLoadingPlan] = useState(false)
   const [planError, setPlanError] = useState("")
-
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    const savedMonth =
-      localStorage.getItem(
-        "gramBizMonth1"
-      )
-
-    if (savedMonth) {
-      try {
-        setMonth1(
-          JSON.parse(savedMonth)
-        )
-        setSaved(true)
-      } catch (error) {
-        console.error(
-          "Unable to load Month 1 data:",
-          error
-        )
-      }
-    }
-
-    const savedResult =
-      localStorage.getItem("gramBizAssessmentResult")
-
-    if (savedResult) {
-      try {
-        const parsed = JSON.parse(savedResult)
-        setFeasibilityContext(parsed.feasibility || null)
-      } catch (error) {
-        console.error("Unable to load AI assessment result:", error)
-      }
-    }
-  }, [])
 
   const businessType =
     assessment?.businessType ||
@@ -82,9 +38,6 @@ function MonthlyTracker({ setPage }) {
 
   const customers =
     Number(month1.customers) || 0
-
-  const averageOrder =
-    Number(month1.averageOrder) || 0
 
   const actualProfit =
     sales - expenses
@@ -156,10 +109,7 @@ function MonthlyTracker({ setPage }) {
   }
 
   const saveMonth1 = () => {
-    localStorage.setItem(
-      "gramBizMonth1",
-      JSON.stringify(month1)
-    )
+    writeStorage("gramBizMonth1", month1)
 
     setSaved(true)
     fetchAiPlan()
@@ -193,7 +143,7 @@ function MonthlyTracker({ setPage }) {
       })
 
       setAiPlan(result)
-      localStorage.setItem("gramBizMonthlyPlan", JSON.stringify(result))
+      writeStorage("gramBizMonthlyPlan", result)
     } catch (error) {
       console.error("Monthly plan request failed:", error)
       setPlanError(error.message || "Could not generate the AI forecast. Please try again.")
@@ -201,17 +151,6 @@ function MonthlyTracker({ setPage }) {
       setLoadingPlan(false)
     }
   }
-
-  useEffect(() => {
-    const savedPlan = localStorage.getItem("gramBizMonthlyPlan")
-    if (savedPlan) {
-      try {
-        setAiPlan(JSON.parse(savedPlan))
-      } catch (error) {
-        console.error("Unable to load saved monthly plan:", error)
-      }
-    }
-  }, [])
 
   // Real Month 2 figures from the backend plan, when available.
   const aiMonth2 = aiPlan?.monthly_plan?.[1] || null

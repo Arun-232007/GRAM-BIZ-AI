@@ -1,46 +1,12 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import "./LoanSchemes.css"
 import Chatbot from "../components/Chatbot"
+import { readStorage, removeStorage } from "../utils/storage"
 
 function LoanSchemes({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
-  const [apiResult, setApiResult] = useState(null)
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
+  const [apiResult] = useState(() => readStorage("gramBizAssessmentResult"))
   const [selectedScheme, setSelectedScheme] = useState(null)
-
-  /* =========================================================
-     LOAD ASSESSMENT
-     ========================================================= */
-
-  useEffect(() => {
-    const savedData =
-      localStorage.getItem(
-        "gramBizAssessment"
-      )
-
-    if (savedData) {
-      try {
-        setAssessment(
-          JSON.parse(savedData)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    const savedResult =
-      localStorage.getItem("gramBizAssessmentResult")
-
-    if (savedResult) {
-      try {
-        setApiResult(JSON.parse(savedResult))
-      } catch (error) {
-        console.error("Unable to load AI assessment result:", error)
-      }
-    }
-  }, [])
 
   /* =========================================================
      BUSINESS DATA
@@ -435,38 +401,23 @@ function LoanSchemes({ setPage }) {
      AUTO OPEN SELECTED SCHEME
      ========================================================= */
 
-  useEffect(() => {
-    const selectedId =
-      localStorage.getItem(
-        "gramBizSelectedScheme"
-      )
-
-    if (!selectedId) {
-      return
+  const [initialSelectedScheme, setInitialSelectedScheme] = useState(() => {
+    const selectedId = localStorage.getItem("gramBizSelectedScheme")
+    if (!selectedId) return null
+    removeStorage("gramBizSelectedScheme")
+    const selected = schemes.find((scheme) => scheme.id === selectedId)
+    if (!selected) return null
+    return {
+      scheme: selected,
+      result: getEligibility(selected.name),
     }
+  })
 
-    const selected =
-      schemes.find(
-        (scheme) =>
-          scheme.id === selectedId
-      )
-
-    if (selected) {
-      const result =
-        getEligibility(
-          selected.name
-        )
-
-      setSelectedScheme({
-        scheme: selected,
-        result,
-      })
-    }
-
-    localStorage.removeItem(
-      "gramBizSelectedScheme"
-    )
-  }, [assessment])
+  const activeScheme = selectedScheme ?? initialSelectedScheme
+  const closeModal = () => {
+    setSelectedScheme(null)
+    setInitialSelectedScheme(null)
+  }
 
   /* =========================================================
      PAGE
@@ -682,7 +633,7 @@ function LoanSchemes({ setPage }) {
           ELIGIBILITY MODAL
           ===================================================== */}
 
-      {selectedScheme && (
+      {activeScheme && (
 
         <div
           className="eligibility-overlay"
@@ -692,9 +643,7 @@ function LoanSchemes({ setPage }) {
               event.target ===
               event.currentTarget
             ) {
-              setSelectedScheme(
-                null
-              )
+              closeModal()
             }
 
           }}
@@ -704,11 +653,7 @@ function LoanSchemes({ setPage }) {
 
             <button
               className="eligibility-close"
-              onClick={() =>
-                setSelectedScheme(
-                  null
-                )
-              }
+              onClick={closeModal}
             >
               ×
             </button>
@@ -716,7 +661,7 @@ function LoanSchemes({ setPage }) {
 
             <div className="eligibility-modal-icon">
               {
-                selectedScheme
+                activeScheme
                   .scheme
                   .logo
               }
@@ -730,7 +675,7 @@ function LoanSchemes({ setPage }) {
 
             <h2>
               {
-                selectedScheme
+                activeScheme
                   .scheme
                   .name
               }
@@ -741,7 +686,7 @@ function LoanSchemes({ setPage }) {
 
               <div>
                 {
-                  selectedScheme
+                  activeScheme
                     .result
                     .score
                 }
@@ -756,7 +701,7 @@ function LoanSchemes({ setPage }) {
 
             <div className="eligibility-status">
               {
-                selectedScheme
+                activeScheme
                   .result
                   .status
               }
@@ -765,7 +710,7 @@ function LoanSchemes({ setPage }) {
 
             <p className="eligibility-message">
               {
-                selectedScheme
+                activeScheme
                   .result
                   .message
               }
@@ -780,7 +725,7 @@ function LoanSchemes({ setPage }) {
 
 
               {
-                selectedScheme
+                activeScheme
                   .result
                   .reasons
                   .map(
@@ -900,11 +845,7 @@ function LoanSchemes({ setPage }) {
 
               <button
                 className="eligibility-secondary"
-                onClick={() =>
-                  setSelectedScheme(
-                    null
-                  )
-                }
+                onClick={closeModal}
               >
                 Close
               </button>

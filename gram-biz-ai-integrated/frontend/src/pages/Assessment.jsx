@@ -807,7 +807,7 @@ function Assessment({ setPage }) {
                   placeholder="Example: 100000"
                   value={formData.investment}
                   onChange={handleChange}
-                  min="0"
+                  min="1"
                   required
                 />
 

@@ -1,54 +1,24 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import "./BusinessPlan.css"
+import { readStorage } from "../utils/storage"
 
 function BusinessPlan({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
 
-  const [formData, setFormData] = useState({
-    businessGoal: "",
-    monthlySales: "",
-    monthlyExpenses: "",
-    pricing: "",
-    marketing: "",
-    workers: "",
-  })
+  const [formData, setFormData] = useState(() =>
+    readStorage("gramBizBusinessPlan", {
+      businessGoal: "",
+      monthlySales: "",
+      monthlyExpenses: "",
+      pricing: "",
+      marketing: "",
+      workers: "",
+    })
+  )
 
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    const savedPlan =
-      localStorage.getItem("gramBizBusinessPlan")
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    if (savedPlan) {
-      try {
-        setFormData(
-          JSON.parse(savedPlan)
-        )
-        setSaved(true)
-      } catch (error) {
-        console.error(
-          "Unable to load business plan:",
-          error
-        )
-      }
-    }
-  }, [])
+  const [saved, setSaved] = useState(() =>
+    Boolean(readStorage("gramBizBusinessPlan"))
+  )
 
   const businessType =
     assessment?.businessType ||

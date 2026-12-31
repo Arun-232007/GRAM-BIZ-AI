@@ -1,123 +1,32 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import "./Roadmap.css"
+import { readStorage } from "../utils/storage"
 
 function Roadmap({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
-  const [completedSteps, setCompletedSteps] = useState([])
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
+  const [completedSteps, setCompletedSteps] = useState(() =>
+    readStorage("gramBizRoadmapProgress", [])
+  )
 
-  const [monthlyData, setMonthlyData] = useState({
-    sales: "",
-    expenses: "",
-    customers: "",
-    averageOrder: "",
+  const [monthlyData, setMonthlyData] = useState(() => {
+    const parsed = readStorage("gramBizMonth1")
+    return {
+      sales: parsed?.sales || "",
+      expenses: parsed?.expenses || "",
+      customers: parsed?.customers || "",
+      averageOrder: parsed?.averageOrder || "",
+    }
   })
 
-  const [month1Saved, setMonth1Saved] = useState(false)
-  const [month2Estimate, setMonth2Estimate] =
-    useState(null)
-  const [forecastMonths, setForecastMonths] =
-    useState([])
-
-  /* =========================================================
-     LOAD SAVED DATA
-     ========================================================= */
-
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    const savedProgress =
-      localStorage.getItem(
-        "gramBizRoadmapProgress"
-      )
-
-    if (savedProgress) {
-      try {
-        setCompletedSteps(
-          JSON.parse(savedProgress)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load roadmap progress:",
-          error
-        )
-      }
-    }
-
-    const savedMonth1 =
-      localStorage.getItem("gramBizMonth1")
-
-    if (savedMonth1) {
-      try {
-        const parsed =
-          JSON.parse(savedMonth1)
-
-        setMonthlyData({
-          sales: parsed.sales || "",
-          expenses: parsed.expenses || "",
-          customers: parsed.customers || "",
-          averageOrder:
-            parsed.averageOrder || "",
-        })
-
-        setMonth1Saved(true)
-      } catch (error) {
-        console.error(
-          "Unable to load Month 1 data:",
-          error
-        )
-      }
-    }
-
-    const savedMonth2 =
-      localStorage.getItem(
-        "gramBizMonth2Estimate"
-      )
-
-    if (savedMonth2) {
-      try {
-        setMonth2Estimate(
-          JSON.parse(savedMonth2)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load Month 2 estimate:",
-          error
-        )
-      }
-    }
-
-    const savedForecast =
-      localStorage.getItem(
-        "gramBizYearForecast"
-      )
-
-    if (savedForecast) {
-      try {
-        setForecastMonths(
-          JSON.parse(savedForecast)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load yearly forecast:",
-          error
-        )
-      }
-    }
-  }, [])
+  const [month1Saved, setMonth1Saved] = useState(() =>
+    Boolean(readStorage("gramBizMonth1"))
+  )
+  const [month2Estimate, setMonth2Estimate] = useState(() =>
+    readStorage("gramBizMonth2Estimate")
+  )
+  const [forecastMonths, setForecastMonths] = useState(() =>
+    readStorage("gramBizYearForecast", [])
+  )
 
   /* =========================================================
      BUSINESS INFORMATION

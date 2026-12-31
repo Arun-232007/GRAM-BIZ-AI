@@ -77,6 +77,8 @@ class FeasibilityResponse(BaseModel):
 
 
 class AssessmentResponse(BaseModel):
+    id: Optional[str] = None
+    created_at: Optional[str] = None
     location: str
     business_category: str
     financial: FinancialResponse
@@ -86,5 +88,24 @@ class AssessmentResponse(BaseModel):
     feasibility: FeasibilityResponse
 
 
+class AssessmentSummary(BaseModel):
+    id: str
+    created_at: str
+    location: str
+    business_category: str
+    margin_capital: float
+    overall_score: float
+    decision: str
+
+
 class ChatbotResponse(BaseModel):
     reply: str
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app_name: str
+    version: str
+    environment: str
+    database: dict
+    datasets: dict

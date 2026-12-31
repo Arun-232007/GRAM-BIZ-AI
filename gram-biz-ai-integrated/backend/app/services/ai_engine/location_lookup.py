@@ -9,13 +9,12 @@ added to locations.json).
 """
 
 import json
-import os
 
-_DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
+from app import config
 
 
 def _load(filename):
-    path = os.path.join(_DATA_DIR, filename)
+    path = config.DATA_DIR / filename
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
@@ -24,6 +23,23 @@ _locations = _load("locations.json")
 _competitors = _load("competitors.json")
 _businesses = _load("businesses.json")
 _market_data = _load("market_data.json")
+
+
+def get_locations():
+    return [dict(row) for row in _locations]
+
+
+def get_businesses():
+    return [dict(row) for row in _businesses]
+
+
+def get_dataset_counts():
+    return {
+        "locations": len(_locations),
+        "competitors": len(_competitors),
+        "businesses": len(_businesses),
+        "market_data": len(_market_data),
+    }
 
 
 def _find_location(location_query):
@@ -38,7 +54,7 @@ def _find_location(location_query):
             loc.get("district", "").lower(),
         ):
             return loc
-    # Fallback: substring match (e.g. user typed "Sulur village")
+    # Fallback: substring match (e.g. user typed "Sulur village" or "Pollachi, Coimbatore, Tamil Nadu")
     for loc in _locations:
         if (
             loc.get("village", "").lower() in query
@@ -96,11 +112,11 @@ def resolve_market_context(location, business_category):
 
     matched = bool(loc and (comp_row or market_row))
 
-    demand_level = (market_row.get("demand_level").upper() if market_row else "MEDIUM")
+    demand_level = market_row.get("demand_level").upper() if market_row else "MEDIUM"
     competitors = comp_row.get("estimated_competitor_count") if comp_row else 5
 
     # Rough estimated_customers proxy: a fraction of village/block population,
-    # since we don't have real footfall data (flagged in mapping teammate's assumptions.md).
+    # since we don't have real footfall data.
     estimated_customers = round(population * 0.05) if population else 0
 
     return {

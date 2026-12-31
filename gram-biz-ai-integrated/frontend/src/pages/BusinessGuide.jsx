@@ -1,62 +1,28 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import "./BusinessGuide.css"
+import { readStorage } from "../utils/storage"
 
 function BusinessGuide({ setPage, mode = "customers" }) {
-  const [assessment, setAssessment] = useState(null)
-
   const isMarket = mode === "market"
+  const storageKey = isMarket
+    ? "gramBizMarketGuide"
+    : "gramBizCustomerGuide"
 
-  const [formData, setFormData] = useState({
-    customerType: "",
-    customerCount: "",
-    painPoint: "",
-    competitorCount: "",
-    competitorPrice: "",
-    demandLevel: "",
-    notes: "",
-  })
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
 
-  const [saved, setSaved] = useState(false)
+  const [formData, setFormData] = useState(() =>
+    readStorage(storageKey, {
+      customerType: "",
+      customerCount: "",
+      painPoint: "",
+      competitorCount: "",
+      competitorPrice: "",
+      demandLevel: "",
+      notes: "",
+    })
+  )
 
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    const savedGuide =
-      localStorage.getItem(
-        isMarket
-          ? "gramBizMarketGuide"
-          : "gramBizCustomerGuide"
-      )
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    if (savedGuide) {
-      try {
-        setFormData(
-          JSON.parse(savedGuide)
-        )
-
-        setSaved(true)
-      } catch (error) {
-        console.error(
-          "Unable to load saved guide:",
-          error
-        )
-      }
-    }
-  }, [isMarket])
+  const [saved, setSaved] = useState(() => Boolean(readStorage(storageKey)))
 
   const businessType =
     assessment?.businessType ||

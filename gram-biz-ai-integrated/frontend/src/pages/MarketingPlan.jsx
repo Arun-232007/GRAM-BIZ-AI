@@ -1,67 +1,34 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import "./MarketingPlan.css"
+import { readStorage } from "../utils/storage"
 
 function MarketingPlan({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
-  const [saved, setSaved] = useState(false)
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
+  const [saved, setSaved] = useState(() =>
+    Boolean(readStorage("gramBizMarketingPlan"))
+  )
 
-  const [formData, setFormData] = useState({
-    targetCustomer: "",
-    mainMessage: "",
-    channels: [],
-    monthlyBudget: "",
-    promotion: "",
-    referralPlan: "",
+  const [formData, setFormData] = useState(() => {
+    const parsed = readStorage("gramBizMarketingPlan")
+    if (!parsed) {
+      return {
+        targetCustomer: "",
+        mainMessage: "",
+        channels: [],
+        monthlyBudget: "",
+        promotion: "",
+        referralPlan: "",
+      }
+    }
+    return {
+      targetCustomer: parsed.targetCustomer || "",
+      mainMessage: parsed.mainMessage || "",
+      channels: parsed.channels || [],
+      monthlyBudget: parsed.monthlyBudget || "",
+      promotion: parsed.promotion || "",
+      referralPlan: parsed.referralPlan || "",
+    }
   })
-
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    const savedPlan =
-      localStorage.getItem("gramBizMarketingPlan")
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    if (savedPlan) {
-      try {
-        const parsed = JSON.parse(savedPlan)
-
-        setFormData({
-          targetCustomer:
-            parsed.targetCustomer || "",
-          mainMessage:
-            parsed.mainMessage || "",
-          channels:
-            parsed.channels || [],
-          monthlyBudget:
-            parsed.monthlyBudget || "",
-          promotion:
-            parsed.promotion || "",
-          referralPlan:
-            parsed.referralPlan || "",
-        })
-
-        setSaved(true)
-      } catch (error) {
-        console.error(
-          "Unable to load marketing plan:",
-          error
-        )
-      }
-    }
-  }, [])
 
   const businessType =
     assessment?.businessType ||

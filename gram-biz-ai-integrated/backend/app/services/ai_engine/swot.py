@@ -1,5 +1,12 @@
 def generate_swot(data):
-    """Generate a business SWOT analysis using financial, market and risk information."""
+    """
+    Generate a business SWOT analysis using financial, market and risk information.
+
+    Note on score direction (matches market_analysis.py):
+      - demand_score:      higher = stronger demand (favorable)
+      - competition_score: higher = lower competition / less saturation (favorable)
+      - risk_score:        higher = riskier (unfavorable)
+    """
     business = data.get("business", "Micro Business")
     demand_score = float(data.get("demand_score", 50))
     competition_score = float(data.get("competition_score", 50))
@@ -14,7 +21,7 @@ def generate_swot(data):
         strengths.append("Healthy expected profit margin.")
     if available_margin > 0:
         strengths.append("Entrepreneur has initial own contribution for business investment.")
-    if competition_score <= 40:
+    if competition_score >= 70:
         strengths.append("Relatively low local competition.")
     if not strengths:
         strengths.append("Business has potential for gradual local growth.")
@@ -22,7 +29,7 @@ def generate_swot(data):
     weaknesses = []
     if profit_margin < 10:
         weaknesses.append("Low expected profit margin.")
-    if competition_score >= 70:
+    if competition_score <= 40:
         weaknesses.append("High competition may reduce market share.")
     if risk_score >= 60:
         weaknesses.append("Business has significant operational risks.")
@@ -34,13 +41,13 @@ def generate_swot(data):
     opportunities = []
     if demand_score >= 60:
         opportunities.append("Opportunity to capture unmet local demand.")
-    if competition_score <= 50:
+    if competition_score >= 60:
         opportunities.append("Potential to differentiate in an underserved niche.")
     opportunities.append("Expansion through digital marketing and local delivery channels.")
     opportunities.append("Potential to introduce additional products or services based on customer demand.")
 
     threats = []
-    if competition_score >= 60:
+    if competition_score <= 45:
         threats.append("Increasing competition from existing businesses.")
     if risk_score >= 60:
         threats.append("Operational and financial risks may affect business sustainability.")
@@ -52,5 +59,5 @@ def generate_swot(data):
         "strengths": strengths,
         "weaknesses": weaknesses,
         "opportunities": opportunities,
-        "threats": threats
+        "threats": threats,
     }

@@ -1,77 +1,12 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import "./Reports.css"
+import { readStorage } from "../utils/storage"
 
 function Reports({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
-  const [month1, setMonth1] = useState(null)
-  const [month2, setMonth2] = useState(null)
-  const [forecast, setForecast] = useState([])
-
-  useEffect(() => {
-    const savedAssessment =
-      localStorage.getItem("gramBizAssessment")
-
-    const savedMonth1 =
-      localStorage.getItem("gramBizMonth1")
-
-    const savedMonth2 =
-      localStorage.getItem("gramBizMonth2Estimate")
-
-    const savedForecast =
-      localStorage.getItem("gramBizYearForecast")
-
-    if (savedAssessment) {
-      try {
-        setAssessment(
-          JSON.parse(savedAssessment)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-
-    if (savedMonth1) {
-      try {
-        setMonth1(
-          JSON.parse(savedMonth1)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load Month 1:",
-          error
-        )
-      }
-    }
-
-    if (savedMonth2) {
-      try {
-        setMonth2(
-          JSON.parse(savedMonth2)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load Month 2:",
-          error
-        )
-      }
-    }
-
-    if (savedForecast) {
-      try {
-        setForecast(
-          JSON.parse(savedForecast)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load forecast:",
-          error
-        )
-      }
-    }
-  }, [])
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
+  const [month1] = useState(() => readStorage("gramBizMonth1"))
+  const [month2] = useState(() => readStorage("gramBizMonth2Estimate"))
+  const [forecast] = useState(() => readStorage("gramBizYearForecast", []))
 
   /* =========================================================
      SCORE CALCULATION

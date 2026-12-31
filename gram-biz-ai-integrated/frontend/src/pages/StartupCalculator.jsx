@@ -1,26 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import "./StartupCalculator.css"
+import { readStorage } from "../utils/storage"
 
 function StartupCalculator({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
-  const [items, setItems] = useState([])
-
-  useEffect(() => {
-    const saved = localStorage.getItem(
-      "gramBizAssessment"
-    )
-
-    if (saved) {
-      try {
-        setAssessment(JSON.parse(saved))
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
-    }
-  }, [])
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
 
   const businessType = String(
     assessment?.businessType || ""
@@ -232,17 +215,13 @@ function StartupCalculator({ setPage }) {
     }
   }, [businessType, assessment])
 
-  useEffect(() => {
-    setItems(
-      categoryData.items.map(
-        ([name, price]) => ({
-          name,
-          price,
-          quantity: 1,
-        })
-      )
-    )
-  }, [categoryData])
+  const [items, setItems] = useState(() =>
+    categoryData.items.map(([name, price]) => ({
+      name,
+      price,
+      quantity: 1,
+    }))
+  )
 
   const totalCost = items.reduce(
     (sum, item) =>

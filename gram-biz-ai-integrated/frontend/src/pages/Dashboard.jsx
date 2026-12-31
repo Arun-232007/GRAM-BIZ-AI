@@ -1,46 +1,64 @@
 import { useEffect, useState } from "react"
 import "./Dashboard.css"
 import Chatbot from "../components/Chatbot"
+import {
+  checkHealth,
+  deleteAssessment,
+  getAssessmentById,
+  getAssessmentHistory,
+} from "../services/api"
+import { readStorage, writeStorage } from "../utils/storage"
 
 function Dashboard({ setPage }) {
-  const [assessment, setAssessment] = useState(null)
+  const [assessment] = useState(() => readStorage("gramBizAssessment"))
   // Real result from POST /assessment/ (financial, business/SWOT,
   // market, risk, feasibility) — the source of truth for this page.
-  const [apiResult, setApiResult] = useState(null)
+  const [apiResult, setApiResult] = useState(() =>
+    readStorage("gramBizAssessmentResult")
+  )
+  const [history, setHistory] = useState([])
+  const [apiStatus, setApiStatus] = useState("checking")
+  const [historyError, setHistoryError] = useState("")
 
   useEffect(() => {
-    const savedData =
-      localStorage.getItem("gramBizAssessment")
+    let active = true
 
-    if (savedData) {
-      try {
-        setAssessment(
-          JSON.parse(savedData)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load assessment:",
-          error
-        )
-      }
+    Promise.all([checkHealth(), getAssessmentHistory(5)])
+      .then(([, items]) => {
+        if (!active) return
+        setApiStatus("online")
+        setHistory(Array.isArray(items) ? items : [])
+      })
+      .catch(() => {
+        if (!active) return
+        setApiStatus("offline")
+      })
+
+    return () => {
+      active = false
     }
+  }, [apiResult?.id])
 
-    const savedResult =
-      localStorage.getItem("gramBizAssessmentResult")
-
-    if (savedResult) {
-      try {
-        setApiResult(
-          JSON.parse(savedResult)
-        )
-      } catch (error) {
-        console.error(
-          "Unable to load AI assessment result:",
-          error
-        )
-      }
+  const loadSavedAssessment = async (assessmentId) => {
+    setHistoryError("")
+    try {
+      const record = await getAssessmentById(assessmentId)
+      setApiResult(record)
+      writeStorage("gramBizAssessmentResult", record)
+    } catch (error) {
+      setHistoryError(error.message || "Unable to load saved assessment.")
     }
-  }, [])
+  }
+
+  const handleDeleteAssessment = async (assessmentId) => {
+    setHistoryError("")
+    try {
+      await deleteAssessment(assessmentId)
+      setHistory((prev) => prev.filter((item) => item.id !== assessmentId))
+    } catch (error) {
+      setHistoryError(error.message || "Unable to delete saved assessment.")
+    }
+  }
 
   /* =========================================================
      SCORE CALCULATION
@@ -553,6 +571,42 @@ function Dashboard({ setPage }) {
           </button>
 
         </header>
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            fontSize: "12px",
+            marginBottom: "14px",
+            color:
+              apiStatus === "online"
+                ? "#1b6b3a"
+                : apiStatus === "offline"
+                ? "#9a3b2f"
+                : "#5d6b63",
+          }}
+        >
+          <span
+            style={{
+              width: "8px",
+              height: "8px",
+              borderRadius: "50%",
+              background:
+                apiStatus === "online"
+                  ? "#22a055"
+                  : apiStatus === "offline"
+                  ? "#d64545"
+                  : "#a0a9a3",
+              display: "inline-block",
+            }}
+          />
+          {apiStatus === "online"
+            ? "AI backend connected (SQLite history enabled)"
+            : apiStatus === "offline"
+            ? "AI backend offline — showing cached results"
+            : "Checking AI backend status…"}
+        </div>
 
 
         {/* BUSINESS INFORMATION */}
@@ -1681,6 +1735,106 @@ function Dashboard({ setPage }) {
           </div>
 
         </section>
+
+
+        {/* RECENT SAVED ASSESSMENTS */}
+
+        {history.length > 0 && (
+
+          <section className="dashboard-card">
+
+            <div className="card-heading">
+              <div>
+                <span className="card-label">
+                  SAVED HISTORY
+                </span>
+                <h2>
+                  Recent Assessments
+                </h2>
+              </div>
+              <span className="status-badge">
+                {history.length} saved
+              </span>
+            </div>
+
+            {historyError && (
+              <p style={{ color: "#9a3b2f", fontSize: "13px", marginBottom: "12px" }}>
+                {historyError}
+              </p>
+            )}
+
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid #e6ece8" }}>
+                    <th style={{ padding: "8px" }}>Business</th>
+                    <th style={{ padding: "8px" }}>Location</th>
+                    <th style={{ padding: "8px" }}>Margin</th>
+                    <th style={{ padding: "8px" }}>Score</th>
+                    <th style={{ padding: "8px" }}>Decision</th>
+                    <th style={{ padding: "8px" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((item) => (
+                    <tr
+                      key={item.id}
+                      style={{
+                        borderBottom: "1px solid #f0f4f1",
+                        background:
+                          apiResult?.id === item.id ? "#f2f8f4" : "transparent",
+                      }}
+                    >
+                      <td style={{ padding: "8px", fontWeight: 600 }}>
+                        {item.business_category}
+                      </td>
+                      <td style={{ padding: "8px" }}>{item.location}</td>
+                      <td style={{ padding: "8px" }}>
+                        ₹{Number(item.margin_capital || 0).toLocaleString("en-IN")}
+                      </td>
+                      <td style={{ padding: "8px" }}>
+                        {Math.round(item.overall_score || 0)}/100
+                      </td>
+                      <td style={{ padding: "8px" }}>{item.decision}</td>
+                      <td style={{ padding: "8px", display: "flex", gap: "8px" }}>
+                        <button
+                          type="button"
+                          onClick={() => loadSavedAssessment(item.id)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #1b5e3a",
+                            background: "#ffffff",
+                            color: "#1b5e3a",
+                            cursor: "pointer",
+                          }}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAssessment(item.id)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #d9b4b4",
+                            background: "#ffffff",
+                            color: "#9a3b2f",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+          </section>
+
+        )}
 
 
         {/* FINAL GUIDANCE */}

@@ -1,42 +1,68 @@
+import json
+from app import config
 from app.services.ai_engine.loan_engine import calculate_loan_details
+
+
+def _load_schemes():
+    path = config.DATA_DIR / "schemes.json"
+    with open(path, "r", encoding="utf-8") as f:
+        schemes = json.load(f)
+    return sorted(schemes, key=lambda s: float(s["max_project_cost"]))
+
+
+_SCHEMES = _load_schemes()
+
+
+def get_schemes():
+    """Return configured government financing schemes from schemes.json."""
+    return [dict(scheme) for scheme in _SCHEMES]
+
+
+def _select_scheme(calculated_project_cost):
+    for scheme in _SCHEMES:
+        if (
+            float(scheme["min_project_cost"])
+            <= calculated_project_cost
+            <= float(scheme["max_project_cost"])
+        ):
+            return scheme
+    return None
 
 
 def calculate_financial_structure(margin_capital):
     """
     Calculate project cost, loan amount and applicable government
     financing scheme based on available margin capital.
-    Matches problem-statement spec:
-      - Margin capital = 10% of project cost
-      - Loan = 90% of project cost
-      - <=1.4L -> Micro Finance Scheme (6.5%, 3yr, 3mo moratorium)
-      - >1.4L (up to 50L) -> Term Loan Scheme (8%, 7yr, 6mo moratorium)
+
+    Scheme thresholds, rates, tenures and moratoriums are loaded from
+    app/data/schemes.json as the single source of truth.
     """
+    margin_capital = float(margin_capital)
+    if margin_capital <= 0:
+        raise ValueError("Margin capital must be greater than zero.")
+
     margin_percentage = 0.10
     loan_percentage = 0.90
 
     calculated_project_cost = margin_capital / margin_percentage
+    matched_scheme = _select_scheme(calculated_project_cost)
 
-    if calculated_project_cost <= 140000:
-        scheme = "Micro Finance Scheme"
-        interest_rate = 6.5
-        tenure_years = 3
-        moratorium_months = 3
-        maximum_project_cost = 140000
-        maximum_loan = 125000
-    elif calculated_project_cost <= 5000000:
-        scheme = "Term Loan Scheme"
-        interest_rate = 8.0
-        tenure_years = 7
-        moratorium_months = 6
-        maximum_project_cost = 5000000
-        maximum_loan = 4500000
+    if matched_scheme is not None:
+        scheme = matched_scheme["scheme_name"]
+        interest_rate = float(matched_scheme["interest_rate_pct"])
+        tenure_years = int(matched_scheme["tenure_years"])
+        moratorium_months = int(matched_scheme["moratorium_months"])
+        maximum_project_cost = float(matched_scheme["max_project_cost"])
+        maximum_loan = float(matched_scheme["max_loan_amount"])
+        loan_percentage = float(matched_scheme.get("max_loan_pct", 0.90))
     else:
+        highest = _SCHEMES[-1]
         scheme = "Above Scheme Limit"
         interest_rate = None
         tenure_years = None
         moratorium_months = None
-        maximum_project_cost = 5000000
-        maximum_loan = 4500000
+        maximum_project_cost = float(highest["max_project_cost"])
+        maximum_loan = float(highest["max_loan_amount"])
 
     eligible_project_cost = min(calculated_project_cost, maximum_project_cost)
     calculated_loan = eligible_project_cost * loan_percentage
@@ -53,7 +79,7 @@ def calculate_financial_structure(margin_capital):
         "moratorium_months": moratorium_months,
         "emi": 0.0,
         "total_interest": 0.0,
-        "total_repayment": 0.0
+        "total_repayment": 0.0,
     }
 
     if eligible_loan > 0 and interest_rate is not None:

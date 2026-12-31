@@ -14,7 +14,7 @@ def _resolve_revenue_and_expenses(data):
     otherwise fall back to flat monthly_revenue / monthly_expenses fields.
     """
     if data.products:
-        product_dicts = [p.dict() for p in data.products]
+        product_dicts = [p.model_dump() for p in data.products]
         revenue_result = calculate_revenue(product_dicts)
         monthly_revenue = revenue_result["total_monthly_revenue"]
     else:
