@@ -13,6 +13,7 @@ from app.services.ai_engine.financial_structure import (
     calculate_financial_structure,
     get_schemes,
 )
+from app.services.ai_engine.loan_engine import calculate_emi
 from app.services.ai_engine.location_lookup import resolve_market_context
 from app.services.ai_engine.market_analysis import analyze_market
 from app.services.ai_engine.swot import generate_swot
@@ -105,8 +106,43 @@ class TestAIEngines(unittest.TestCase):
     def test_chatbot_with_and_without_context(self):
         fallback = generate_chat_response("hello")
         self.assertIn("assessment", fallback.lower())
-        reply = chatbot_response({"monthly_revenue": 42000}, "What is my revenue?")
-        self.assertIn("42,000.00", reply)
+        ctx = {
+            "monthly_revenue": 42000,
+            "monthly_profit_after_emi": 15000,
+            "roi": 22.5,
+            "dscr": 1.85,
+            "break_even_revenue": 20000,
+            "payback_months": 18.0,
+            "scheme_name": "Term Loan Scheme",
+            "loan_amount": 450000,
+            "project_cost": 500000,
+            "warnings": ["Monitor seasonal fodder prices."],
+            "scenarios": {
+                "base_case": {"cash_after_emi": 15000, "feasibility": "FEASIBLE"},
+                "best_case": {"cash_after_emi": 26000, "feasibility": "FEASIBLE"},
+                "worst_case": {"cash_after_emi": 2000, "feasibility": "MARGINALLY FEASIBLE"},
+            },
+        }
+        self.assertIn("42,000.00", chatbot_response(ctx, "What is my revenue?"))
+        self.assertIn("22.50%", chatbot_response(ctx, "Tell me profit and ROI"))
+        self.assertIn("18.0 months", chatbot_response(ctx, "What is break-even and payback?"))
+        self.assertIn("Term Loan Scheme", chatbot_response(ctx, "Which scheme and EMI?"))
+        self.assertIn("Best case", chatbot_response(ctx, "Compare best vs worst scenario"))
+        self.assertIn("seasonal fodder", chatbot_response(ctx, "Any warnings?"))
+
+    def test_location_lookup_immutability_and_loan_engine_edge_cases(self):
+        first = resolve_market_context("Pollachi, Coimbatore, Tamil Nadu", "Dairy")
+        self.assertTrue(first["matched"])
+        self.assertEqual(first["location_matched"], "Pollachi")
+        first["common_risks"].append("mutated-risk")
+        second = resolve_market_context("Pollachi", "Dairy")
+        self.assertNotIn("mutated-risk", second["common_risks"])
+
+        self.assertEqual(calculate_emi(12000, 0, 1), 1000.0)
+        with self.assertRaises(ValueError):
+            calculate_emi(-100, 8, 5)
+        with self.assertRaises(ValueError):
+            calculate_emi(10000, 8, 0)
 
 
 class TestAPIEndpoints(unittest.TestCase):
@@ -170,6 +206,38 @@ class TestAPIEndpoints(unittest.TestCase):
 
         missing_res = self.client.get(f"/assessment/{created['id']}")
         self.assertEqual(missing_res.status_code, 404)
+
+    def test_assessment_stats_and_filtering(self):
+        dairy_res = self.client.post("/assessment/", json={
+            "location": "Sulur",
+            "business_category": "Dairy",
+            "margin_capital": 25000,
+            "monthly_revenue": 45000,
+            "monthly_expenses": 20000,
+        })
+        retail_res = self.client.post("/assessment/", json={
+            "location": "Pollachi",
+            "business_category": "Retail",
+            "margin_capital": 15000,
+            "monthly_revenue": 30000,
+            "monthly_expenses": 18000,
+        })
+        self.assertEqual(dairy_res.status_code, 200)
+        self.assertEqual(retail_res.status_code, 200)
+
+        filtered = self.client.get("/assessment/?business_category=dairy&limit=5&offset=0")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(len(filtered.json()), 1)
+        self.assertEqual(filtered.json()[0]["business_category"], "Dairy")
+
+        stats_res = self.client.get("/assessment/stats")
+        self.assertEqual(stats_res.status_code, 200)
+        stats = stats_res.json()
+        self.assertEqual(stats["total_assessments"], 2)
+        self.assertEqual(stats["total_margin_capital"], 40000.0)
+        self.assertEqual(stats["by_category"]["Dairy"], 1)
+        self.assertEqual(stats["by_category"]["Retail"], 1)
+        self.assertGreater(stats["average_score"], 0)
 
     def test_other_endpoints_and_validation(self):
         fin = self.client.post("/financial/", json={

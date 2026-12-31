@@ -142,8 +142,19 @@ export function getFullAssessment({
   })
 }
 
-export function getAssessmentHistory(limit = 10) {
-  return apiGet(`/assessment/?limit=${encodeURIComponent(limit)}`)
+export function getAssessmentHistory(limit = 10, offset = 0, businessCategory = "") {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  })
+  if (businessCategory) {
+    params.set("business_category", businessCategory)
+  }
+  return apiGet(`/assessment/?${params.toString()}`)
+}
+
+export function getAssessmentStats() {
+  return apiGet("/assessment/stats")
 }
 
 export function getAssessmentById(assessmentId) {

@@ -1,9 +1,13 @@
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from app.database import database
 from app.models.request_models import BusinessRequest
-from app.models.response_models import AssessmentResponse, AssessmentSummary
+from app.models.response_models import (
+    AssessmentResponse,
+    AssessmentStatsResponse,
+    AssessmentSummary,
+)
 from app.services.report_service import build_full_assessment
 
 router = APIRouter()
@@ -32,10 +36,30 @@ def full_assessment(data: BusinessRequest):
     "/",
     response_model=List[AssessmentSummary],
     summary="List Saved Assessments",
-    description="Returns recent saved assessment summaries ordered newest first.",
+    description="Returns recent saved assessment summaries ordered newest first, "
+                "with optional category filter and pagination.",
 )
-def list_saved_assessments(limit: int = Query(default=20, ge=1, le=100)):
-    return database.list_assessments(limit=limit)
+def list_saved_assessments(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    business_category: Optional[str] = Query(default=None),
+):
+    return database.list_assessments(
+        limit=limit,
+        offset=offset,
+        business_category=business_category,
+    )
+
+
+@router.get(
+    "/stats",
+    response_model=AssessmentStatsResponse,
+    summary="Assessment Analytics Summary",
+    description="Returns aggregate counts, average feasibility score, and "
+                "breakdowns by decision and business category.",
+)
+def assessment_stats():
+    return database.get_assessment_stats()
 
 
 @router.get(

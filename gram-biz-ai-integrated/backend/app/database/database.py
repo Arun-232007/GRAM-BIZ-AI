@@ -140,21 +140,81 @@ def save_assessment(
     return assessment_id, created_at
 
 
-def list_assessments(limit: int = 20, db_path: Optional[Path] = None) -> list[dict[str, Any]]:
-    """Return recent saved assessment summaries."""
+def list_assessments(
+    limit: int = 20,
+    offset: int = 0,
+    business_category: Optional[str] = None,
+    db_path: Optional[Path] = None,
+) -> list[dict[str, Any]]:
+    """Return recent saved assessment summaries with optional pagination/filtering."""
     safe_limit = max(1, min(limit, 100))
+    safe_offset = max(0, offset)
     with get_connection(db_path) as conn:
-        rows = conn.execute(
-            """
-            SELECT id, created_at, location, business_category,
-                   margin_capital, overall_score, decision
-            FROM assessments
-            ORDER BY created_at DESC
-            LIMIT ?
-            """,
-            (safe_limit,),
-        ).fetchall()
+        if business_category:
+            rows = conn.execute(
+                """
+                SELECT id, created_at, location, business_category,
+                       margin_capital, overall_score, decision
+                FROM assessments
+                WHERE LOWER(business_category) = LOWER(?)
+                ORDER BY created_at DESC
+                LIMIT ? OFFSET ?
+                """,
+                (business_category.strip(), safe_limit, safe_offset),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, created_at, location, business_category,
+                       margin_capital, overall_score, decision
+                FROM assessments
+                ORDER BY created_at DESC
+                LIMIT ? OFFSET ?
+                """,
+                (safe_limit, safe_offset),
+            ).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_assessment_stats(db_path: Optional[Path] = None) -> dict[str, Any]:
+    """Compute aggregate assessment metrics directly in SQL."""
+    with get_connection(db_path) as conn:
+        summary_row = conn.execute(
+            """
+            SELECT COUNT(*) AS total_assessments,
+                   COALESCE(AVG(overall_score), 0) AS average_score,
+                   COALESCE(SUM(margin_capital), 0) AS total_margin_capital
+            FROM assessments
+            """
+        ).fetchone()
+        decision_rows = conn.execute(
+            """
+            SELECT decision, COUNT(*) AS count
+            FROM assessments
+            GROUP BY decision
+            ORDER BY count DESC
+            """
+        ).fetchall()
+        category_rows = conn.execute(
+            """
+            SELECT business_category, COUNT(*) AS count
+            FROM assessments
+            GROUP BY business_category
+            ORDER BY count DESC
+            """
+        ).fetchall()
+        plans_count = conn.execute(
+            "SELECT COUNT(*) FROM monthly_plans"
+        ).fetchone()[0]
+
+    return {
+        "total_assessments": int(summary_row["total_assessments"]),
+        "total_monthly_plans": int(plans_count),
+        "average_score": round(float(summary_row["average_score"]), 2),
+        "total_margin_capital": round(float(summary_row["total_margin_capital"]), 2),
+        "by_decision": {row["decision"]: int(row["count"]) for row in decision_rows},
+        "by_category": {row["business_category"]: int(row["count"]) for row in category_rows},
+    }
 
 
 def get_assessment(assessment_id: str, db_path: Optional[Path] = None) -> Optional[dict[str, Any]]:

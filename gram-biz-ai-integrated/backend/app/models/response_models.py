@@ -98,6 +98,15 @@ class AssessmentSummary(BaseModel):
     decision: str
 
 
+class AssessmentStatsResponse(BaseModel):
+    total_assessments: int
+    total_monthly_plans: int
+    average_score: float
+    total_margin_capital: float
+    by_decision: dict
+    by_category: dict
+
+
 class ChatbotResponse(BaseModel):
     reply: str
 

@@ -2,19 +2,26 @@ import { useEffect, useRef, useState } from "react"
 import "./Chatbot.css"
 import { askChatbot } from "../services/api"
 
+const QUICK_PROMPTS = [
+  "Is it feasible?",
+  "What is my EMI & scheme?",
+  "Profit, ROI & DSCR",
+  "Break-even & payback",
+  "Best vs worst case",
+]
+
 /**
  * Floating AI advisory chatbot.
- * Talks to POST /chatbot/. If a `context` prop (the feasibility
- * object from a prior /assessment/ call) is passed in, the backend
- * gives grounded answers about that specific business. Otherwise it
- * falls back to a generic reply.
+ * Talks to POST /chatbot/. If a `context` prop (feasibility + optional
+ * financial summary from /assessment/) is passed in, the backend gives
+ * grounded answers about that specific business.
  */
 function Chatbot({ context = null }) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState([
     {
       role: "bot",
-      text: "Hi! I'm your Gram-Biz AI advisor. Ask me about your revenue, expenses, EMI, market or risk once you've completed an assessment.",
+      text: "Hi! I'm your Gram-Biz AI advisor. Ask me about your feasibility, EMI, profit, ROI, break-even, scenarios, market, or risk once you've completed an assessment.",
     },
   ])
   const [input, setInput] = useState("")
@@ -27,10 +34,8 @@ function Chatbot({ context = null }) {
     }
   }, [messages, open])
 
-  const sendMessage = async (e) => {
-    e.preventDefault()
-
-    const trimmed = input.trim()
+  const submitPrompt = async (promptText) => {
+    const trimmed = String(promptText || "").trim()
     if (!trimmed || sending) return
 
     setMessages((prev) => [...prev, { role: "user", text: trimmed }])
@@ -39,10 +44,7 @@ function Chatbot({ context = null }) {
 
     try {
       const result = await askChatbot(trimmed, context)
-      setMessages((prev) => [
-        ...prev,
-        { role: "bot", text: result.reply },
-      ])
+      setMessages((prev) => [...prev, { role: "bot", text: result.reply }])
     } catch (error) {
       setMessages((prev) => [
         ...prev,
@@ -56,15 +58,16 @@ function Chatbot({ context = null }) {
     }
   }
 
+  const sendMessage = (e) => {
+    e.preventDefault()
+    submitPrompt(input)
+  }
+
   return (
     <div className="chatbot-widget">
-
       {open && (
-
         <div className="chatbot-panel">
-
           <div className="chatbot-header">
-
             <div>
               <strong>Gram-Biz AI Advisor</strong>
               <span>
@@ -81,15 +84,15 @@ function Chatbot({ context = null }) {
             >
               ×
             </button>
-
           </div>
 
           <div className="chatbot-messages" ref={scrollRef}>
-
             {messages.map((m, i) => (
               <div
                 key={i}
-                className={`chatbot-bubble ${m.role === "user" ? "chatbot-bubble-user" : "chatbot-bubble-bot"}`}
+                className={`chatbot-bubble ${
+                  m.role === "user" ? "chatbot-bubble-user" : "chatbot-bubble-bot"
+                }`}
               >
                 {m.text}
               </div>
@@ -100,14 +103,44 @@ function Chatbot({ context = null }) {
                 Thinking…
               </div>
             )}
-
           </div>
 
-          <form className="chatbot-input-row" onSubmit={sendMessage}>
+          {context && (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "6px",
+                padding: "8px 12px 0",
+                borderTop: "1px solid #eef2ef",
+              }}
+            >
+              {QUICK_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => submitPrompt(prompt)}
+                  style={{
+                    fontSize: "11px",
+                    padding: "4px 8px",
+                    borderRadius: "999px",
+                    border: "1px solid #cfe0d5",
+                    background: "#f4faf6",
+                    color: "#1b5e3a",
+                    cursor: sending ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
 
+          <form className="chatbot-input-row" onSubmit={sendMessage}>
             <input
               type="text"
-              placeholder="Ask about revenue, EMI, risk…"
+              placeholder="Ask about revenue, EMI, ROI, risk…"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={sending}
@@ -116,11 +149,8 @@ function Chatbot({ context = null }) {
             <button type="submit" disabled={sending || !input.trim()}>
               Send
             </button>
-
           </form>
-
         </div>
-
       )}
 
       <button
@@ -130,7 +160,6 @@ function Chatbot({ context = null }) {
       >
         {open ? "×" : "💬"}
       </button>
-
     </div>
   )
 }

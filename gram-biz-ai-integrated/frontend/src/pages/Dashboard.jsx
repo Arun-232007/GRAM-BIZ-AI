@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import "./Dashboard.css"
 import Chatbot from "../components/Chatbot"
 import {
@@ -6,7 +6,9 @@ import {
   deleteAssessment,
   getAssessmentById,
   getAssessmentHistory,
+  getAssessmentStats,
 } from "../services/api"
+import { downloadJson, formatINR } from "../utils/format"
 import { readStorage, writeStorage } from "../utils/storage"
 
 function Dashboard({ setPage }) {
@@ -17,17 +19,19 @@ function Dashboard({ setPage }) {
     readStorage("gramBizAssessmentResult")
   )
   const [history, setHistory] = useState([])
+  const [stats, setStats] = useState(null)
   const [apiStatus, setApiStatus] = useState("checking")
   const [historyError, setHistoryError] = useState("")
 
   useEffect(() => {
     let active = true
 
-    Promise.all([checkHealth(), getAssessmentHistory(5)])
-      .then(([, items]) => {
+    Promise.all([checkHealth(), getAssessmentHistory(5), getAssessmentStats()])
+      .then(([, items, summary]) => {
         if (!active) return
         setApiStatus("online")
         setHistory(Array.isArray(items) ? items : [])
+        setStats(summary || null)
       })
       .catch(() => {
         if (!active) return
@@ -55,16 +59,44 @@ function Dashboard({ setPage }) {
     try {
       await deleteAssessment(assessmentId)
       setHistory((prev) => prev.filter((item) => item.id !== assessmentId))
+      getAssessmentStats()
+        .then((summary) => setStats(summary || null))
+        .catch(() => {})
     } catch (error) {
       setHistoryError(error.message || "Unable to delete saved assessment.")
     }
   }
 
+  const handleExportReport = () => {
+    if (!apiResult) return
+    const slug = String(apiResult.business_category || "business")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+    downloadJson(
+      {
+        exported_at: new Date().toISOString(),
+        profile: assessment,
+        assessment: apiResult,
+      },
+      `gram-biz-${slug}-report.json`
+    )
+  }
+
+  const chatbotContext = useMemo(() => {
+    if (!apiResult?.feasibility) return null
+    return {
+      ...apiResult.feasibility,
+      scheme_name: apiResult.financial?.scheme_name,
+      project_cost: apiResult.financial?.project_cost,
+      loan_amount: apiResult.financial?.loan_amount,
+    }
+  }, [apiResult])
+
   /* =========================================================
      SCORE CALCULATION
      ========================================================= */
 
-  const calculateScores = () => {
+  const scores = useMemo(() => {
     // Prefer real numbers from the Gram-Biz AI backend
     // (POST /assessment/ -> feasibility.*) when available.
     if (apiResult?.feasibility) {
@@ -110,10 +142,6 @@ function Dashboard({ setPage }) {
 
     const location = assessment.location
 
-    /* =====================================================
-       BUSINESS TYPE
-       ===================================================== */
-
     if (
       businessType.includes("food") ||
       businessType.includes("dairy") ||
@@ -141,10 +169,6 @@ function Dashboard({ setPage }) {
       market += 5
     }
 
-    /* =====================================================
-       INVESTMENT
-       ===================================================== */
-
     if (
       investment.includes("1") ||
       investment.includes("2") ||
@@ -161,10 +185,6 @@ function Dashboard({ setPage }) {
     ) {
       finance += 12
     }
-
-    /* =====================================================
-       EXPERIENCE
-       ===================================================== */
 
     if (
       experience.includes("experienced") ||
@@ -183,10 +203,6 @@ function Dashboard({ setPage }) {
     } else {
       finance += 4
     }
-
-    /* =====================================================
-       LOCATION
-       ===================================================== */
 
     if (location) {
       if (
@@ -208,46 +224,15 @@ function Dashboard({ setPage }) {
       }
     }
 
-    market = Math.min(
-      market,
-      95
-    )
+    market = Math.min(market, 95)
+    finance = Math.min(finance, 95)
+    competition = Math.min(competition, 95)
 
-    finance = Math.min(
-      finance,
-      95
-    )
+    const overall = Math.round((market + finance + competition) / 3)
+    const opportunity = Math.round((market + competition) / 2)
 
-    competition = Math.min(
-      competition,
-      95
-    )
-
-    const overall = Math.round(
-      (
-        market +
-        finance +
-        competition
-      ) / 3
-    )
-
-    const opportunity = Math.round(
-      (
-        market +
-        competition
-      ) / 2
-    )
-
-    return {
-      overall,
-      market,
-      finance,
-      competition,
-      opportunity,
-    }
-  }
-
-  const scores = calculateScores()
+    return { overall, market, finance, competition, opportunity }
+  }, [apiResult, assessment])
 
   /* =========================================================
      LOCATION
@@ -572,41 +557,88 @@ function Dashboard({ setPage }) {
 
         </header>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            fontSize: "12px",
-            marginBottom: "14px",
-            color:
-              apiStatus === "online"
-                ? "#1b6b3a"
-                : apiStatus === "offline"
-                ? "#9a3b2f"
-                : "#5d6b63",
-          }}
-        >
-          <span
+          <div
             style={{
-              width: "8px",
-              height: "8px",
-              borderRadius: "50%",
-              background:
-                apiStatus === "online"
-                  ? "#22a055"
-                  : apiStatus === "offline"
-                  ? "#d64545"
-                  : "#a0a9a3",
-              display: "inline-block",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "10px",
+              marginBottom: "14px",
             }}
-          />
-          {apiStatus === "online"
-            ? "AI backend connected (SQLite history enabled)"
-            : apiStatus === "offline"
-            ? "AI backend offline — showing cached results"
-            : "Checking AI backend status…"}
-        </div>
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                fontSize: "12px",
+                color:
+                  apiStatus === "online"
+                    ? "#1b6b3a"
+                    : apiStatus === "offline"
+                    ? "#9a3b2f"
+                    : "#5d6b63",
+              }}
+            >
+              <span
+                style={{
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "50%",
+                  background:
+                    apiStatus === "online"
+                      ? "#22a055"
+                      : apiStatus === "offline"
+                      ? "#d64545"
+                      : "#a0a9a3",
+                  display: "inline-block",
+                }}
+              />
+              {apiStatus === "online"
+                ? "AI backend connected (SQLite history enabled)"
+                : apiStatus === "offline"
+                ? "AI backend offline — showing cached results"
+                : "Checking AI backend status…"}
+            </div>
+
+            {apiResult && (
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  style={{
+                    fontSize: "12px",
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #1b5e3a",
+                    background: "#ffffff",
+                    color: "#1b5e3a",
+                    cursor: "pointer",
+                    fontWeight: 600,
+                  }}
+                >
+                  Export JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  style={{
+                    fontSize: "12px",
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5cf",
+                    background: "#ffffff",
+                    color: "#1a2e22",
+                    cursor: "pointer",
+                    fontWeight: 600,
+                  }}
+                >
+                  Print Summary
+                </button>
+              </div>
+            )}
+          </div>
 
 
         {/* BUSINESS INFORMATION */}
@@ -1753,7 +1785,9 @@ function Dashboard({ setPage }) {
                 </h2>
               </div>
               <span className="status-badge">
-                {history.length} saved
+                {stats
+                  ? `${stats.total_assessments} total · Avg ${Math.round(stats.average_score)}/100`
+                  : `${history.length} saved`}
               </span>
             </div>
 
@@ -1790,7 +1824,7 @@ function Dashboard({ setPage }) {
                       </td>
                       <td style={{ padding: "8px" }}>{item.location}</td>
                       <td style={{ padding: "8px" }}>
-                        ₹{Number(item.margin_capital || 0).toLocaleString("en-IN")}
+                        {formatINR(item.margin_capital)}
                       </td>
                       <td style={{ padding: "8px" }}>
                         {Math.round(item.overall_score || 0)}/100
@@ -1869,7 +1903,7 @@ function Dashboard({ setPage }) {
 
       </main>
 
-      <Chatbot context={apiResult?.feasibility || null} />
+      <Chatbot context={chatbotContext} />
 
     </div>
   )
